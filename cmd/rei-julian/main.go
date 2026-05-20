@@ -1,0 +1,424 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"math"
+	"net/http"
+	"sync"
+	"time"
+)
+
+const earthRadiusMeters = 6371000.0
+
+type Stop struct {
+	Name      string  `json:"name"`
+	Lat       float64 `json:"lat"`
+	Lon       float64 `json:"lon"`
+	OffsetSec int     `json:"offset_sec"`
+}
+
+type Trip struct {
+	ID            string `json:"id"`
+	DepartureTime string `json:"departure_time"`
+	ArrivalTime   string `json:"arrival_time"`
+	Line          string `json:"line"`
+}
+
+type Waypoint struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+type SegmentRoute struct {
+	Waypoints     []Waypoint
+	TotalDistance float64
+}
+
+type Position struct {
+	TripID       string    `json:"trip_id"`
+	Latitude     float64   `json:"latitude"`
+	Longitude    float64   `json:"longitude"`
+	Timestamp    time.Time `json:"timestamp"`
+	CurrentStop  int       `json:"current_stop"`
+	NextStopName string    `json:"next_stop_name"`
+	ETASeconds   int       `json:"eta_seconds"`
+	Progress     float64   `json:"progress"`
+	Active       bool      `json:"active"`
+	Status       string    `json:"status"`
+}
+
+type RouteInfo struct {
+	Stops     []Stop       `json:"stops"`
+	Trips     []Trip       `json:"trips"`
+	Waypoints [][]Waypoint `json:"waypoints"`
+}
+
+// Dados da linha Anglo IDA
+
+var angloIdaStops = []Stop{
+	{"Gen. Osório 51 (Terminal)", -31.770952308774174, -52.34471310652622, 0},
+	{"Parada 2", -31.76824372679414, -52.34354827623776, 60},
+	{"Parada 3", -31.766360642447474, -52.34275750447202, 60},
+	{"Parada 4", -31.762610097267267, -52.34107669736891, 120},
+	{"Av. Bento Gonçalves", -31.76043083074351, -52.34099613108957, 180},
+	{"Deodoro", -31.76204951571238, -52.34226146966025, 240},
+	{"Parada 7", -31.76512309968926, -52.3435059174302, 300},
+	{"Parada 8", -31.765801797542007, -52.34374585670077, 360},
+	{"Parada 9", -31.76843963465491, -52.344906993567854, 360},
+	{"Andrade Neves", -31.770233808349396, -52.343161442793246, 420},
+	{"Parada 11", -31.77271347138839, -52.34424614273888, 420},
+	{"Dom Pedro II", -31.773800853754903, -52.34169931047871, 480},
+	{"Parada 13", -31.774181853711948, -52.34062977652462, 480},
+	{"Alm. Barroso", -31.775828862423978, -52.339373921389395, 540},
+	{"Parada 15", -31.778525464858667, -52.340470215428546, 600},
+	{"Benjamin Constant", -31.77951066574935, -52.340586611323445, 660},
+	{"Parada 17", -31.77979350761713, -52.33943123063981, 720},
+	{"Parada 18", -31.78060653826786, -52.33685172437571, 720},
+	{"Parada 19", -31.780972000511582, -52.335594125154266, 780},
+	{"Xavier Ferreira", -31.779968787096355, -52.33407220828904, 780},
+	{"Parada 21", -31.779036557866164, -52.333702947041594, 840},
+	{"Gomes Carneiro", -31.779079425857027, -52.33155554641583, 840},
+	{"Parada 23", -31.779454196694328, -52.33013182681769, 900},
+	{"Parada 24", -31.780154609061917, -52.32804888560441, 900},
+	{"Campus Anglo (UFPEL)", -31.78017535116171, -52.32389221492072, 960},
+}
+
+var angloIdaTrips = []Trip{
+	{"trip_0705", "07:05", "07:21", "6493 - ANGLO"},
+	{"trip_0737", "07:37", "07:53", "6493 - ANGLO"},
+	{"trip_0043", "19:54", "20:10", "6493 - ANGLO (TESTE)"},
+}
+
+// OSRM
+
+type osrmResponse struct {
+	Code   string `json:"code"`
+	Routes []struct {
+		Geometry struct {
+			Coordinates [][]float64 `json:"coordinates"`
+		} `json:"geometry"`
+		Distance float64 `json:"distance"`
+	} `json:"routes"`
+}
+
+func fetchSegmentRoute(from, to Stop) (SegmentRoute, error) {
+	url := fmt.Sprintf(
+		"http://router.project-osrm.org/route/v1/driving/%.8f,%.8f;%.8f,%.8f?geometries=geojson&overview=full",
+		from.Lon, from.Lat, to.Lon, to.Lat,
+	)
+	resp, err := http.Get(url)
+	if err != nil {
+		return SegmentRoute{}, fmt.Errorf("erro OSRM: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return SegmentRoute{}, fmt.Errorf("erro leitura: %w", err)
+	}
+
+	var osrm osrmResponse
+	if err := json.Unmarshal(body, &osrm); err != nil {
+		return SegmentRoute{}, fmt.Errorf("erro parse: %w", err)
+	}
+	if osrm.Code != "Ok" || len(osrm.Routes) == 0 {
+		return SegmentRoute{}, fmt.Errorf("OSRM code: %s", osrm.Code)
+	}
+
+	coords := osrm.Routes[0].Geometry.Coordinates
+	waypoints := make([]Waypoint, len(coords))
+	for i, c := range coords {
+		waypoints[i] = Waypoint{Lat: c[1], Lon: c[0]}
+	}
+	return SegmentRoute{Waypoints: waypoints, TotalDistance: osrm.Routes[0].Distance}, nil
+}
+
+func buildFullRoute(stops []Stop) []SegmentRoute {
+	segments := make([]SegmentRoute, len(stops)-1)
+	for i := 0; i < len(stops)-1; i++ {
+		seg, err := fetchSegmentRoute(stops[i], stops[i+1])
+		if err != nil {
+			log.Printf("OSRM falhou %d→%d (%s→%s): %v — fallback linha reta",
+				i, i+1, stops[i].Name, stops[i+1].Name, err)
+			dist := haversineMeters(stops[i].Lat, stops[i].Lon, stops[i+1].Lat, stops[i+1].Lon)
+			segments[i] = SegmentRoute{
+				Waypoints:     []Waypoint{{stops[i].Lat, stops[i].Lon}, {stops[i+1].Lat, stops[i+1].Lon}},
+				TotalDistance: dist,
+			}
+		} else {
+			segments[i] = seg
+			log.Printf("OSRM OK %d→%d: %d pts, %.0fm", i, i+1, len(seg.Waypoints), seg.TotalDistance)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return segments
+}
+
+// Interpolação
+
+func haversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
+	dLat := (lat2 - lat1) * math.Pi / 180
+	dLon := (lon2 - lon1) * math.Pi / 180
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
+		math.Cos(lat1*math.Pi/180)*math.Cos(lat2*math.Pi/180)*
+			math.Sin(dLon/2)*math.Sin(dLon/2)
+	return earthRadiusMeters * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+}
+
+func interpolateOnSegment(seg SegmentRoute, frac float64) (lat, lon float64) {
+	wp := seg.Waypoints
+	if len(wp) == 0 {
+		return 0, 0
+	}
+	if frac <= 0 {
+		return wp[0].Lat, wp[0].Lon
+	}
+	if frac >= 1 {
+		return wp[len(wp)-1].Lat, wp[len(wp)-1].Lon
+	}
+
+	dists := make([]float64, len(wp)-1)
+	total := 0.0
+	for i := range dists {
+		d := haversineMeters(wp[i].Lat, wp[i].Lon, wp[i+1].Lat, wp[i+1].Lon)
+		dists[i] = d
+		total += d
+	}
+
+	target := frac * total
+	acc := 0.0
+	for i, d := range dists {
+		if acc+d >= target {
+			f := (target - acc) / d
+			return wp[i].Lat + (wp[i+1].Lat-wp[i].Lat)*f,
+				wp[i].Lon + (wp[i+1].Lon-wp[i].Lon)*f
+		}
+		acc += d
+	}
+	return wp[len(wp)-1].Lat, wp[len(wp)-1].Lon
+}
+
+func parseHHMM(hhmm string) (time.Time, error) {
+	now := time.Now()
+	return time.ParseInLocation("2006-01-02 15:04",
+		fmt.Sprintf("%04d-%02d-%02d %s", now.Year(), int(now.Month()), now.Day(), hhmm),
+		now.Location())
+}
+
+func computePosition(trip Trip, stops []Stop, segments []SegmentRoute, now time.Time) Position {
+	departure, err := parseHHMM(trip.DepartureTime)
+	if err != nil {
+		return Position{TripID: trip.ID, Status: "waiting", Active: false}
+	}
+	arrival, _ := parseHHMM(trip.ArrivalTime)
+	totalSec := int(arrival.Sub(departure).Seconds())
+	elapsed := int(now.Sub(departure).Seconds())
+
+	if elapsed < 0 {
+		return Position{
+			TripID: trip.ID, Latitude: stops[0].Lat, Longitude: stops[0].Lon,
+			Timestamp: now, CurrentStop: 0, NextStopName: stops[1].Name,
+			ETASeconds: totalSec + (-elapsed), Progress: 0, Active: false, Status: "waiting",
+		}
+	}
+	last := stops[len(stops)-1]
+	if elapsed >= totalSec {
+		return Position{
+			TripID: trip.ID, Latitude: last.Lat, Longitude: last.Lon,
+			Timestamp: now, CurrentStop: len(stops) - 1,
+			ETASeconds: 0, Progress: 1.0, Active: false, Status: "arrived",
+		}
+	}
+
+	scale := float64(totalSec) / float64(stops[len(stops)-1].OffsetSec)
+	segStart, segEnd, frac := 0, 1, 0.0
+
+	for i := 0; i < len(stops)-1; i++ {
+		tStart := int(float64(stops[i].OffsetSec) * scale)
+		tEnd := int(float64(stops[i+1].OffsetSec) * scale)
+		if tEnd == tStart {
+			if elapsed <= tEnd {
+				segStart, segEnd, frac = i, i+1, 0
+				break
+			}
+			continue
+		}
+		if elapsed >= tStart && elapsed < tEnd {
+			segStart, segEnd = i, i+1
+			frac = float64(elapsed-tStart) / float64(tEnd-tStart)
+			break
+		}
+		if i == len(stops)-2 {
+			segStart, segEnd, frac = i, i+1, 1.0
+		}
+	}
+
+	var lat, lon float64
+	if segStart < len(segments) {
+		lat, lon = interpolateOnSegment(segments[segStart], frac)
+	} else {
+		s, e := stops[segStart], stops[segEnd]
+		lat = s.Lat + (e.Lat-s.Lat)*frac
+		lon = s.Lon + (e.Lon-s.Lon)*frac
+	}
+
+	eta := totalSec - elapsed
+	if eta < 0 {
+		eta = 0
+	}
+	return Position{
+		TripID: trip.ID, Latitude: lat, Longitude: lon, Timestamp: now,
+		CurrentStop: segStart, NextStopName: stops[segEnd].Name,
+		ETASeconds: eta, Progress: float64(elapsed) / float64(totalSec),
+		Active: true, Status: "running",
+	}
+}
+
+// Tracker
+
+type Tracker struct {
+	mu        sync.RWMutex
+	positions map[string]Position
+	clients   map[chan Position]struct{}
+}
+
+func NewTracker() *Tracker {
+	return &Tracker{positions: make(map[string]Position), clients: make(map[chan Position]struct{})}
+}
+
+func (t *Tracker) GetPositions() map[string]Position {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	cp := make(map[string]Position)
+	for id, pos := range t.positions {
+		cp[id] = pos
+	}
+	return cp
+}
+
+func (t *Tracker) SetPosition(p Position) {
+	t.mu.Lock()
+	t.positions[p.TripID] = p
+	clients := make([]chan Position, 0, len(t.clients))
+	for ch := range t.clients {
+		clients = append(clients, ch)
+	}
+	t.mu.Unlock()
+	for _, ch := range clients {
+		select {
+		case ch <- p:
+		default:
+		}
+	}
+}
+
+func (t *Tracker) Subscribe() chan Position {
+	ch := make(chan Position, 8)
+	t.mu.Lock()
+	t.clients[ch] = struct{}{}
+	t.mu.Unlock()
+	return ch
+}
+
+func (t *Tracker) Unsubscribe(ch chan Position) {
+	t.mu.Lock()
+	delete(t.clients, ch)
+	t.mu.Unlock()
+	close(ch)
+}
+
+// Handlers
+
+var routeWaypoints [][]Waypoint
+
+func positionHandler(tracker *Tracker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		json.NewEncoder(w).Encode(tracker.GetPositions())
+	}
+}
+
+func sseHandler(tracker *Tracker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "streaming não suportado", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("X-Accel-Buffering", "no")
+
+		ch := tracker.Subscribe()
+		defer tracker.Unsubscribe(ch)
+
+		initial := tracker.GetPositions()
+		initialJSON, _ := json.Marshal(initial)
+		fmt.Fprintf(w, "event: initial\ndata: %s\n\n", initialJSON)
+		flusher.Flush()
+
+		ctx := r.Context()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case pos := <-ch:
+				payload, _ := json.Marshal(pos)
+				fmt.Fprintf(w, "event: update\ndata: %s\n\n", payload)
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func routesHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	json.NewEncoder(w).Encode(RouteInfo{
+		Stops:     angloIdaStops,
+		Trips:     angloIdaTrips,
+		Waypoints: routeWaypoints,
+	})
+}
+
+func main() {
+	log.Println("Buscando rotas reais via OSRM...")
+	segments := buildFullRoute(angloIdaStops)
+	routeWaypoints = make([][]Waypoint, len(segments))
+	for i, seg := range segments {
+		routeWaypoints[i] = seg.Waypoints
+	}
+	log.Println("Rotas carregadas!")
+
+	tracker := NewTracker()
+	for _, trip := range angloIdaTrips {
+		go startTripSimulation(tracker, trip, angloIdaStops, segments)
+	}
+
+	http.HandleFunc("/position", positionHandler(tracker))
+	http.HandleFunc("/stream", sseHandler(tracker))
+	http.HandleFunc("/routes", routesHandler)
+	http.Handle("/", http.FileServer(http.Dir("./web/static")))
+
+	log.Println("Servidor em http://localhost:8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+func startTripSimulation(tracker *Tracker, trip Trip, stops []Stop, segments []SegmentRoute) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		pos := computePosition(trip, stops, segments, time.Now())
+		tracker.SetPosition(pos)
+		log.Printf("[%s] status=%s progress=%.1f%% eta=%ds", trip.ID, pos.Status, pos.Progress*100, pos.ETASeconds)
+		<-ticker.C
+	}
+}

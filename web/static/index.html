@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Linha Anglo — Rastreamento em Tempo Real</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <style>
+    :root {
+      --bg:      #0d1117;
+      --panel:   #161b22;
+      --border:  #30363d;
+      --accent:  #f0c040;
+      --green:   #3fb950;
+      --muted:   #8b949e;
+      --text:    #e6edf3;
+      --danger:  #f85149;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Sora', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* HEADER */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .header-logo { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .15em; text-transform: uppercase; color: var(--accent); }
+    .header-title { font-size: 14px; font-weight: 600; }
+    .header-sub { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; }
+    .header-clock { margin-left: auto; font-family: 'DM Mono', monospace; font-size: 18px; font-weight: 500; color: var(--accent); letter-spacing: .08em; }
+
+    /* LAYOUT */
+    .main { display: flex; flex: 1; min-height: 0; }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 300px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .sidebar-section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .sidebar-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+
+    /* Seletor de viagem */
+    .trip-btn {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--text); cursor: pointer;
+      font-family: 'DM Mono', monospace; font-size: 13px;
+      transition: all .15s; text-align: left; width: 100%; margin-bottom: 6px;
+    }
+    .trip-btn:hover { border-color: var(--accent); background: rgba(240,192,64,.06); }
+    .trip-btn.active { border-color: var(--accent); background: rgba(240,192,64,.12); color: var(--accent); }
+    .trip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transition: background .2s; }
+    .trip-btn.active .trip-dot { background: var(--accent); }
+    .trip-info { flex: 1; }
+    .trip-time { font-size: 14px; font-weight: 500; }
+    .trip-line { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .trip-badge { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+    .badge-running { background: rgba(63,185,80,.2); color: var(--green); }
+    .badge-waiting { background: rgba(240,192,64,.2); color: var(--accent); }
+    .badge-arrived { background: rgba(139,148,158,.2); color: var(--muted); }
+    .badge-offline { background: rgba(139,148,158,.1); color: var(--muted); }
+
+    /* Status card */
+    .status-card { border-radius: 10px; border: 1px solid var(--border); padding: 14px; background: rgba(255,255,255,.02); }
+    .status-main { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+    .status-eta-num { font-family: 'DM Mono', monospace; font-size: 36px; font-weight: 500; color: var(--accent); line-height: 1; }
+    .status-eta-unit { font-size: 13px; color: var(--muted); }
+    .status-arrival { margin-left: auto; text-align: right; }
+    .status-arrival-label { font-size: 10px; color: var(--muted); font-family: 'DM Mono', monospace; }
+    .status-arrival-time { font-size: 20px; font-family: 'DM Mono', monospace; }
+    .status-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .status-row span:last-child { color: var(--text); font-family: 'DM Mono', monospace; }
+    .progress-bar-wrap { margin-top: 12px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 1s ease; }
+    .no-selection { padding: 16px 0; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
+
+    /* Lista de paradas */
+    .stop-item { display: flex; align-items: flex-start; gap: 10px; padding: 7px 16px; transition: background .1s; }
+    .stop-item:hover { background: rgba(255,255,255,.03); }
+    .stop-timeline { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; width: 14px; margin-top: 3px; }
+    .stop-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border); background: var(--bg); flex-shrink: 0; transition: all .3s; z-index: 1; }
+    .stop-line { width: 2px; flex: 1; min-height: 12px; background: var(--border); margin-top: 2px; }
+    .stop-item.passed .stop-dot  { border-color: var(--green); background: var(--green); }
+    .stop-item.current .stop-dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px rgba(240,192,64,.2); }
+    .stop-item.passed .stop-line { background: var(--green); }
+    .stop-name { font-size: 12px; line-height: 1.4; flex: 1; }
+    .stop-item.current .stop-name { color: var(--accent); font-weight: 600; }
+    .stop-item.passed  .stop-name { color: var(--muted); }
+    .stop-offset { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap; padding-top: 2px; }
+
+    /* Simular horário */
+    .time-override { display: flex; align-items: center; gap: 8px; }
+    .time-override input[type="time"] {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); font-family: 'DM Mono', monospace; font-size: 14px;
+      padding: 6px 10px; flex: 1;
+    }
+    .time-override input[type="time"]:focus { outline: none; border-color: var(--accent); }
+    .btn-sm {
+      padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+      background: transparent; color: var(--text); font-family: 'DM Mono', monospace;
+      font-size: 11px; cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+    .override-hint { font-size: 10px; color: var(--muted); margin-top: 6px; font-family: 'DM Mono', monospace; }
+
+    /* MAPA*/
+    #map { flex: 1; min-width: 0; }
+
+    .leaflet-control-zoom a { background: var(--panel) !important; color: var(--text) !important; border-color: var(--border) !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="header-logo">Linha Anglo</div>
+    <div class="header-title">Rastreamento em Tempo Real</div>
+    <div class="header-sub">Centro → Campus Anglo (UFPEL)</div>
+  </div>
+  <div class="header-clock" id="clock">--:--:--</div>
+</header>
+
+<div class="main">
+  <aside class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Viagens disponíveis</div>
+      <div id="trip-selector"><div style="color:var(--muted);font-size:12px;">Carregando...</div></div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Simular horário</div>
+      <div class="time-override">
+        <input type="time" id="time-input" step="60">
+        <button class="btn-sm" id="btn-simulate">Simular</button>
+        <button class="btn-sm" id="btn-realtime" style="display:none">Ao vivo</button>
+      </div>
+      <div class="override-hint" id="override-hint">Use o relógio real do sistema</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Status da viagem</div>
+      <div class="no-selection" id="no-selection-msg">Selecione uma viagem acima.</div>
+      <div id="status-card-wrap" style="display:none">
+        <div class="status-card">
+          <div class="status-main">
+            <div>
+              <div class="status-eta-num" id="eta-num">--</div>
+              <div class="status-eta-unit">min para o Anglo</div>
+            </div>
+            <div class="status-arrival">
+              <div class="status-arrival-label">CHEGADA PREV.</div>
+              <div class="status-arrival-time" id="arrival-time">--:--</div>
+            </div>
+          </div>
+          <div class="status-row"><span>Próxima parada</span><span id="next-stop-name">—</span></div>
+          <div class="status-row"><span>Status</span><span id="status-text">—</span></div>
+          <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progress-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section" style="flex:1;padding-bottom:24px">
+      <div class="sidebar-label">Paradas da linha</div>
+      <div id="stop-list"></div>
+    </div>
+
+  </aside>
+
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── Estado global ──
+let routeData    = null;
+let positions    = {};
+let selectedTrip = null;
+let busMarkers   = {};
+let stopMarkers  = [];
+let routePolyline = null;
+let simulatedTime = null;
+let sse = null;
+
+// ── Relógio ──
+function updateClock() {
+  const t = simulatedTime || new Date();
+  document.getElementById('clock').textContent =
+    t.toTimeString().slice(0, 8) + (simulatedTime ? ' ⏱' : '');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Mapa ──
+const map = L.map('map').setView([-31.775, -52.337], 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+// Ícone do ônibus
+function makeBusIcon() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">
+    <circle cx="19" cy="19" r="15" fill="#f0c040" opacity="0.3"/>
+    <circle cx="19" cy="19" r="10" fill="#f0c040"/>
+    <text x="19" y="24" text-anchor="middle" font-size="13" fill="#0d1117" font-family="sans-serif">🚌</text>
+  </svg>`;
+  return L.divIcon({ html: svg, className: '', iconSize: [38, 38], iconAnchor: [19, 19] });
+}
+
+// ── Carrega dados de rota ──
+async function loadRoutes() {
+  const res = await fetch('/routes');
+  routeData = await res.json();
+  renderTripSelector();
+  renderStopList();
+  drawRouteOnMap();
+}
+
+function drawRouteOnMap() {
+  if (!routeData) return;
+
+  // Polilinha usando waypoints reais do OSRM
+  if (routePolyline) routePolyline.remove();
+
+  let allCoords = [];
+  if (routeData.waypoints && routeData.waypoints.length > 0) {
+    // Concatena todos os segmentos em uma única polilinha
+    routeData.waypoints.forEach((segWps, i) => {
+      segWps.forEach((wp, j) => {
+        // Evita duplicar o ponto de junção entre segmentos
+        if (i > 0 && j === 0) return;
+        allCoords.push([wp.lat, wp.lon]);
+      });
+    });
+  } else {
+    // Fallback: linha direta entre paradas
+    allCoords = routeData.stops.map(s => [s.lat, s.lon]);
+  }
+
+  routePolyline = L.polyline(allCoords, {
+    color: '#1a73e8',
+    weight: 4,
+    opacity: 0.7,
+  }).addTo(map);
+
+  // Marcadores de parada
+  stopMarkers.forEach(m => m.remove());
+  stopMarkers = [];
+  routeData.stops.forEach((s, i) => {
+    const isTerminal = i === 0 || i === routeData.stops.length - 1;
+    const m = L.circleMarker([s.lat, s.lon], {
+      radius: isTerminal ? 9 : 6,
+      fillColor: isTerminal ? '#f0c040' : '#ffffff',
+      color: '#1a73e8',
+      weight: 2,
+      fillOpacity: 1,
+    }).addTo(map);
+    m.bindTooltip(`<strong>${i + 1}. ${s.name}</strong>`, { permanent: false, direction: 'top' });
+    stopMarkers.push(m);
+  });
+
+  map.fitBounds(routePolyline.getBounds(), { padding: [40, 40] });
+}
+
+function updateStopVisuals(currentIdx) {
+  stopMarkers.forEach((m, i) => {
+    if (i < currentIdx)      m.setStyle({ fillColor: '#3fb950', color: '#2a9a40' });
+    else if (i === currentIdx) m.setStyle({ fillColor: '#f0c040', color: '#c09010', radius: 9 });
+    else                     m.setStyle({ fillColor: '#ffffff', color: '#1a73e8', radius: i === routeData.stops.length-1 ? 9 : 6 });
+  });
+}
+
+// ── Seletor de viagens ──
+function renderTripSelector() {
+  const el = document.getElementById('trip-selector');
+  el.innerHTML = '';
+  routeData.trips.forEach(trip => {
+    const btn = document.createElement('button');
+    btn.className = 'trip-btn';
+    btn.dataset.tripId = trip.id;
+    btn.innerHTML = `
+      <div class="trip-dot"></div>
+      <div class="trip-info">
+        <div class="trip-time">${trip.departure_time} → ${trip.arrival_time}</div>
+        <div class="trip-line">${trip.line}</div>
+      </div>
+      <span class="trip-badge badge-offline" id="badge-${trip.id}">—</span>
+    `;
+    btn.addEventListener('click', () => selectTrip(trip));
+    el.appendChild(btn);
+  });
+}
+
+function selectTrip(trip) {
+  selectedTrip = trip;
+  document.querySelectorAll('.trip-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tripId === trip.id);
+  });
+  document.getElementById('no-selection-msg').style.display = 'none';
+  document.getElementById('status-card-wrap').style.display = 'block';
+  if (positions[trip.id]) renderPosition(positions[trip.id]);
+}
+
+// ── Lista de paradas ──
+function renderStopList() {
+  const el = document.getElementById('stop-list');
+  el.innerHTML = '';
+  routeData.stops.forEach((s, i) => {
+    const isLast = i === routeData.stops.length - 1;
+    const div = document.createElement('div');
+    div.className = 'stop-item';
+    div.id = `stop-item-${i}`;
+    div.innerHTML = `
+      <div class="stop-timeline">
+        <div class="stop-dot"></div>
+        ${!isLast ? '<div class="stop-line"></div>' : ''}
+      </div>
+      <div class="stop-name">${i + 1}. ${s.name}</div>
+      <div class="stop-offset">+${Math.floor(s.offset_sec / 60)}min</div>
+    `;
+    el.appendChild(div);
+  });
+}
+
+function updateStopListHighlight(idx) {
+  routeData.stops.forEach((_, i) => {
+    const el = document.getElementById(`stop-item-${i}`);
+    if (!el) return;
+    el.classList.remove('passed', 'current');
+    if (i < idx)      el.classList.add('passed');
+    else if (i === idx) { el.classList.add('current'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  });
+}
+
+// ── Renderiza posição ──
+function statusLabel(s) {
+  if (s === 'running') return ['EM TRÂNSITO', 'badge-running'];
+  if (s === 'waiting') return ['AGUARDANDO',  'badge-waiting'];
+  if (s === 'arrived') return ['CHEGOU',       'badge-arrived'];
+  return ['—', 'badge-offline'];
+}
+
+function renderPosition(pos) {
+  positions[pos.trip_id] = pos;
+
+  const badge = document.getElementById(`badge-${pos.trip_id}`);
+  if (badge) {
+    const [lbl, cls] = statusLabel(pos.status);
+    badge.textContent = lbl;
+    badge.className = `trip-badge ${cls}`;
+  }
+
+  // Marcador do ônibus
+  if (!busMarkers[pos.trip_id]) {
+    busMarkers[pos.trip_id] = L.marker([pos.latitude, pos.longitude], { icon: makeBusIcon(), zIndexOffset: 1000 }).addTo(map);
+  } else {
+    busMarkers[pos.trip_id].setLatLng([pos.latitude, pos.longitude]);
+  }
+
+  if (!selectedTrip || selectedTrip.id !== pos.trip_id) return;
+
+  // ETA
+  const etaMin = Math.ceil(pos.eta_seconds / 60);
+  document.getElementById('eta-num').textContent =
+    pos.status === 'arrived' ? '0' : pos.status === 'waiting' ? '--' : etaMin;
+
+  // Chegada prevista
+  if (pos.status === 'running') {
+    const now = simulatedTime || new Date();
+    const arr = new Date(now.getTime() + pos.eta_seconds * 1000);
+    document.getElementById('arrival-time').textContent = arr.toTimeString().slice(0, 5);
+  } else {
+    document.getElementById('arrival-time').textContent = selectedTrip.arrival_time;
+  }
+
+  document.getElementById('next-stop-name').textContent = pos.next_stop_name || (pos.status === 'arrived' ? 'Anglo ✓' : '—');
+  document.getElementById('status-text').textContent = statusLabel(pos.status)[0];
+  document.getElementById('progress-fill').style.width = Math.round((pos.progress || 0) * 100) + '%';
+
+  updateStopListHighlight(pos.current_stop);
+  updateStopVisuals(pos.current_stop);
+
+  if (pos.active) map.panTo([pos.latitude, pos.longitude], { animate: true });
+}
+
+// ── SSE ──
+function connectSSE() {
+  if (sse) sse.close();
+  sse = new EventSource('/stream');
+  sse.addEventListener('initial', e => {
+    Object.values(JSON.parse(e.data)).forEach(renderPosition);
+  });
+  sse.addEventListener('update', e => renderPosition(JSON.parse(e.data)));
+  sse.onerror = () => setTimeout(connectSSE, 5000);
+}
+
+// ── Simulação de horário (cálculo local, espelho do backend) ──
+function parseHHMM(hhmm, ref) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date(ref);
+  d.setHours(h, m, 0, 0);
+  return d;
+}
+
+function computePositionClient(trip, stops, waypoints, now) {
+  const departure = parseHHMM(trip.departure_time, now);
+  const arrival   = parseHHMM(trip.arrival_time, now);
+  const totalSec  = (arrival - departure) / 1000;
+  const elapsed   = (now - departure) / 1000;
+  const maxOffset = stops[stops.length - 1].offset_sec;
+  const scale     = totalSec / maxOffset;
+
+  if (elapsed < 0) {
+    return { trip_id: trip.id, latitude: stops[0].lat, longitude: stops[0].lon,
+      current_stop: 0, next_stop_name: stops[1].name,
+      eta_seconds: Math.round(totalSec - elapsed), progress: 0, active: false, status: 'waiting' };
+  }
+  const last = stops[stops.length - 1];
+  if (elapsed >= totalSec) {
+    return { trip_id: trip.id, latitude: last.lat, longitude: last.lon,
+      current_stop: stops.length - 1, next_stop_name: '', eta_seconds: 0,
+      progress: 1, active: false, status: 'arrived' };
+  }
+
+  let segStart = 0, segEnd = 1, frac = 0;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const tStart = stops[i].offset_sec * scale;
+    const tEnd   = stops[i+1].offset_sec * scale;
+    if (tEnd === tStart) { if (elapsed <= tEnd) { segStart=i; segEnd=i+1; frac=0; break; } continue; }
+    if (elapsed >= tStart && elapsed < tEnd) { segStart=i; segEnd=i+1; frac=(elapsed-tStart)/(tEnd-tStart); break; }
+    if (i === stops.length - 2) { segStart=i; segEnd=i+1; frac=1; }
+  }
+
+  // Interpola sobre waypoints reais se disponíveis
+  let lat, lon;
+  if (waypoints && waypoints[segStart] && waypoints[segStart].length > 0) {
+    const wp = waypoints[segStart];
+    if (frac <= 0) { lat=wp[0].lat; lon=wp[0].lon; }
+    else if (frac >= 1) { lat=wp[wp.length-1].lat; lon=wp[wp.length-1].lon; }
+    else {
+      // Calcula distâncias entre waypoints
+      const dists = [];
+      let total = 0;
+      for (let i = 0; i < wp.length - 1; i++) {
+        const d = Math.hypot(wp[i+1].lat-wp[i].lat, wp[i+1].lon-wp[i].lon);
+        dists.push(d); total += d;
+      }
+      const target = frac * total;
+      let acc = 0, found = false;
+      for (let i = 0; i < dists.length; i++) {
+        if (acc + dists[i] >= target) {
+          const f = (target - acc) / dists[i];
+          lat = wp[i].lat + (wp[i+1].lat - wp[i].lat) * f;
+          lon = wp[i].lon + (wp[i+1].lon - wp[i].lon) * f;
+          found = true; break;
+        }
+        acc += dists[i];
+      }
+      if (!found) { lat=wp[wp.length-1].lat; lon=wp[wp.length-1].lon; }
+    }
+  } else {
+    const s=stops[segStart], e=stops[segEnd];
+    lat = s.lat+(e.lat-s.lat)*frac; lon = s.lon+(e.lon-s.lon)*frac;
+  }
+
+  return {
+    trip_id: trip.id, latitude: lat, longitude: lon,
+    current_stop: segStart, next_stop_name: stops[segEnd].name,
+    eta_seconds: Math.round(totalSec - elapsed),
+    progress: elapsed / totalSec, active: true, status: 'running',
+  };
+}
+
+document.getElementById('btn-simulate').addEventListener('click', () => {
+  const val = document.getElementById('time-input').value;
+  if (!val) return;
+  const [h, m] = val.split(':').map(Number);
+  simulatedTime = new Date();
+  simulatedTime.setHours(h, m, 0, 0);
+
+  document.getElementById('override-hint').textContent = `Simulando ${val}`;
+  document.getElementById('btn-simulate').style.display = 'none';
+  document.getElementById('btn-realtime').style.display = 'inline-block';
+
+  if (sse) { sse.close(); sse = null; }
+
+  if (routeData) {
+    routeData.trips.forEach(trip => {
+      const pos = computePositionClient(trip, routeData.stops, routeData.waypoints, simulatedTime);
+      renderPosition(pos);
+    });
+  }
+});
+
+document.getElementById('btn-realtime').addEventListener('click', () => {
+  simulatedTime = null;
+  document.getElementById('override-hint').textContent = 'Use o relógio real do sistema';
+  document.getElementById('btn-simulate').style.display = 'inline-block';
+  document.getElementById('btn-realtime').style.display = 'none';
+  connectSSE();
+});
+
+// ── Init ──
+(async () => {
+  await loadRoutes();
+  connectSSE();
+})();
+</script>
+</body>
+</html>
