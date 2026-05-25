@@ -16,6 +16,7 @@
       --border:  #30363d;
       --accent:  #f0c040;
       --green:   #3fb950;
+      --blue:    #1a73e8;
       --muted:   #8b949e;
       --text:    #e6edf3;
       --danger:  #f85149;
@@ -33,11 +34,63 @@
       overflow: hidden;
     }
 
-    /* HEADER */
+    /* ── TELA DE SELEÇÃO DE DIREÇÃO ── */
+    #direction-screen {
+      position: fixed; inset: 0; z-index: 9999;
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 32px; padding: 24px;
+    }
+    .dir-logo {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px; letter-spacing: .2em;
+      text-transform: uppercase; color: var(--accent);
+    }
+    .dir-title {
+      font-size: 22px; font-weight: 700; text-align: center; line-height: 1.3;
+    }
+    .dir-sub {
+      font-size: 13px; color: var(--muted); text-align: center;
+      font-family: 'DM Mono', monospace;
+    }
+    .dir-cards {
+      display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+      max-width: 560px; width: 100%;
+    }
+    .dir-card {
+      flex: 1; min-width: 220px;
+      border: 1.5px solid var(--border); border-radius: 14px;
+      padding: 28px 24px; cursor: pointer;
+      background: var(--panel);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+      transition: border-color .2s, background .2s, transform .15s;
+    }
+    .dir-card:hover {
+      border-color: var(--accent);
+      background: rgba(240,192,64,.07);
+      transform: translateY(-2px);
+    }
+    .dir-card-icon {
+      font-size: 32px; line-height: 1;
+    }
+    .dir-card-name {
+      font-size: 16px; font-weight: 700; color: var(--text);
+    }
+    .dir-card-route {
+      font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted);
+      line-height: 1.5;
+    }
+    .dir-card-badge {
+      font-family: 'DM Mono', monospace; font-size: 10px;
+      padding: 3px 8px; border-radius: 4px; font-weight: 600;
+      background: rgba(240,192,64,.15); color: var(--accent);
+      margin-top: 4px;
+    }
+
+    /* ── HEADER ── */
     header {
-      display: flex;
-      align-items: center;
-      gap: 16px;
+      display: flex; align-items: center; gap: 16px;
       padding: 12px 20px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
@@ -47,24 +100,28 @@
     .header-title { font-size: 14px; font-weight: 600; }
     .header-sub { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; }
     .header-clock { margin-left: auto; font-family: 'DM Mono', monospace; font-size: 18px; font-weight: 500; color: var(--accent); letter-spacing: .08em; }
+    .btn-switch-dir {
+      padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-family: 'DM Mono', monospace;
+      font-size: 10px; cursor: pointer; transition: all .15s; white-space: nowrap;
+      letter-spacing: .05em;
+    }
+    .btn-switch-dir:hover { border-color: var(--accent); color: var(--accent); }
 
-    /* LAYOUT */
+    /* ── LAYOUT ── */
     .main { display: flex; flex: 1; min-height: 0; }
 
-    /* SIDEBAR */
+    /* ── SIDEBAR ── */
     .sidebar {
-      width: 300px;
-      flex-shrink: 0;
+      width: 300px; flex-shrink: 0;
       background: var(--panel);
       border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
+      display: flex; flex-direction: column;
       overflow-y: auto;
     }
     .sidebar-section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
     .sidebar-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
 
-    /* Seletor de viagem */
     .trip-btn {
       display: flex; align-items: center; gap: 10px;
       padding: 10px 12px; border-radius: 8px;
@@ -86,7 +143,6 @@
     .badge-arrived { background: rgba(139,148,158,.2); color: var(--muted); }
     .badge-offline { background: rgba(139,148,158,.1); color: var(--muted); }
 
-    /* Status card */
     .status-card { border-radius: 10px; border: 1px solid var(--border); padding: 14px; background: rgba(255,255,255,.02); }
     .status-main { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
     .status-eta-num { font-family: 'DM Mono', monospace; font-size: 36px; font-weight: 500; color: var(--accent); line-height: 1; }
@@ -100,7 +156,6 @@
     .progress-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 1s ease; }
     .no-selection { padding: 16px 0; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
 
-    /* Lista de paradas */
     .stop-item { display: flex; align-items: flex-start; gap: 10px; padding: 7px 16px; transition: background .1s; }
     .stop-item:hover { background: rgba(255,255,255,.03); }
     .stop-timeline { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; width: 14px; margin-top: 3px; }
@@ -114,7 +169,6 @@
     .stop-item.passed  .stop-name { color: var(--muted); }
     .stop-offset { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap; padding-top: 2px; }
 
-    /* Simular horário */
     .time-override { display: flex; align-items: center; gap: 8px; }
     .time-override input[type="time"] {
       background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
@@ -130,20 +184,43 @@
     .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
     .override-hint { font-size: 10px; color: var(--muted); margin-top: 6px; font-family: 'DM Mono', monospace; }
 
-    /* MAPA*/
     #map { flex: 1; min-width: 0; }
-
     .leaflet-control-zoom a { background: var(--panel) !important; color: var(--text) !important; border-color: var(--border) !important; }
   </style>
 </head>
 <body>
 
+<!-- ── TELA DE SELEÇÃO DE DIREÇÃO ── -->
+<div id="direction-screen">
+  <div class="dir-logo">🚌 Linha Anglo · UFPEL</div>
+  <div>
+    <div class="dir-title">Para onde você vai?</div>
+    <div class="dir-sub" style="margin-top:6px">Escolha a direção para visualizar o rastreamento</div>
+  </div>
+  <div class="dir-cards">
+    <div class="dir-card" id="card-ida">
+      <div class="dir-card-icon">🏙️</div>
+      <div class="dir-card-name">Anglo</div>
+      <div class="dir-card-route">Centro → Campus Anglo<br>Terminal Gen. Osório 51</div>
+      <div class="dir-card-badge">6493 · IDA</div>
+    </div>
+    <div class="dir-card" id="card-volta">
+      <div class="dir-card-icon">🎓</div>
+      <div class="dir-card-name">Balsa/Anglo</div>
+      <div class="dir-card-route">Campus Anglo → Centro<br>Gen. Osório 51 (Terminal)</div>
+      <div class="dir-card-badge">6493 · VOLTA</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── APLICAÇÃO PRINCIPAL ── -->
 <header>
   <div>
-    <div class="header-logo">Linha Anglo</div>
-    <div class="header-title">Rastreamento em Tempo Real</div>
-    <div class="header-sub">Centro → Campus Anglo (UFPEL)</div>
+    <div class="header-logo" id="header-logo">Linha Anglo</div>
+    <div class="header-title" id="header-title">Rastreamento em Tempo Real</div>
+    <div class="header-sub" id="header-sub">—</div>
   </div>
+  <button class="btn-switch-dir" id="btn-switch-dir">⇄ Trocar direção</button>
   <div class="header-clock" id="clock">--:--:--</div>
 </header>
 
@@ -173,7 +250,7 @@
           <div class="status-main">
             <div>
               <div class="status-eta-num" id="eta-num">--</div>
-              <div class="status-eta-unit">min para o Anglo</div>
+              <div class="status-eta-unit" id="eta-unit">min para o Anglo</div>
             </div>
             <div class="status-arrival">
               <div class="status-arrival-label">CHEGADA PREV.</div>
@@ -200,20 +277,26 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 // ── Estado global ──
-let routeData    = null;
-let positions    = {};
-let selectedTrip = null;
-let busMarkers   = {};
-let stopMarkers  = [];
+let routeData     = null;
+let positions     = {};
+let selectedTrip  = null;
+let busMarkers    = {};
+let stopMarkers   = [];
 let routePolyline = null;
-let simulatedTime = null;
-let sse = null;
+let sse           = null;
+let simInterval   = null;
+let currentDir    = null; // 'ida' | 'volta'
+let timeOffset    = 0;
+
+function getNow() {
+  return new Date(Date.now() + timeOffset);
+}
 
 // ── Relógio ──
 function updateClock() {
-  const t = simulatedTime || new Date();
+  const t = getNow();
   document.getElementById('clock').textContent =
-    t.toTimeString().slice(0, 8) + (simulatedTime ? ' ⏱' : '');
+    t.toTimeString().slice(0, 8) + (timeOffset !== 0 ? ' ⏱' : '');
 }
 setInterval(updateClock, 1000);
 updateClock();
@@ -221,11 +304,9 @@ updateClock();
 // ── Mapa ──
 const map = L.map('map').setView([-31.775, -52.337], 14);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '© OpenStreetMap'
+  maxZoom: 19, attribution: '© OpenStreetMap'
 }).addTo(map);
 
-// Ícone do ônibus
 function makeBusIcon() {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">
     <circle cx="19" cy="19" r="15" fill="#f0c040" opacity="0.3"/>
@@ -239,49 +320,80 @@ function makeBusIcon() {
 async function loadRoutes() {
   const res = await fetch('/routes');
   routeData = await res.json();
-  renderTripSelector();
-  renderStopList();
-  drawRouteOnMap();
 }
 
-function drawRouteOnMap() {
-  if (!routeData) return;
+// ── Aplica direção ──
+function applyDirection(dir) {
+  currentDir = dir;
 
-  // Polilinha usando waypoints reais do OSRM
+  // Reseta seleção de viagem
+  selectedTrip = null;
+  positions = {};
+  document.getElementById('no-selection-msg').style.display = 'block';
+  document.getElementById('status-card-wrap').style.display = 'none';
+
+  // Limpa marcadores de ônibus
+  Object.values(busMarkers).forEach(m => m.remove());
+  busMarkers = {};
+
+  // Header
+  if (dir === 'ida') {
+    document.getElementById('header-logo').textContent = 'Linha Anglo';
+    document.getElementById('header-title').textContent = 'Rastreamento em Tempo Real';
+    document.getElementById('header-sub').textContent = 'Centro → Campus Anglo (UFPEL)';
+    document.getElementById('eta-unit').textContent = 'min para o Anglo';
+  } else {
+    document.getElementById('header-logo').textContent = 'Balsa/Anglo';
+    document.getElementById('header-title').textContent = 'Rastreamento em Tempo Real';
+    document.getElementById('header-sub').textContent = 'Campus Anglo (UFPEL) → Centro';
+    document.getElementById('eta-unit').textContent = 'min para o Centro';
+  }
+
+  const stops     = dir === 'ida' ? routeData.stops      : routeData.volta_stops;
+  const trips     = dir === 'ida' ? routeData.trips      : routeData.volta_trips;
+  const waypoints = dir === 'ida' ? routeData.waypoints  : routeData.volta_waypoints;
+
+  renderTripSelector(trips);
+  renderStopList(stops);
+  drawRouteOnMap(stops, waypoints);
+
+  // Reinicia SSE ou sim
+  if (timeOffset !== 0) {
+    runSimTick();
+  } else {
+    connectSSE();
+  }
+}
+
+function drawRouteOnMap(stops, waypoints) {
   if (routePolyline) routePolyline.remove();
+  stopMarkers.forEach(m => m.remove());
+  stopMarkers = [];
 
   let allCoords = [];
-  if (routeData.waypoints && routeData.waypoints.length > 0) {
-    // Concatena todos os segmentos em uma única polilinha
-    routeData.waypoints.forEach((segWps, i) => {
+  if (waypoints && waypoints.length > 0) {
+    waypoints.forEach((segWps, i) => {
       segWps.forEach((wp, j) => {
-        // Evita duplicar o ponto de junção entre segmentos
         if (i > 0 && j === 0) return;
         allCoords.push([wp.lat, wp.lon]);
       });
     });
   } else {
-    // Fallback: linha direta entre paradas
-    allCoords = routeData.stops.map(s => [s.lat, s.lon]);
+    allCoords = stops.map(s => [s.lat, s.lon]);
   }
 
   routePolyline = L.polyline(allCoords, {
-    color: '#1a73e8',
-    weight: 4,
-    opacity: 0.7,
+    color: currentDir === 'ida' ? '#1a73e8' : '#9c27b0',
+    weight: 4, opacity: 0.7,
   }).addTo(map);
 
-  // Marcadores de parada
-  stopMarkers.forEach(m => m.remove());
-  stopMarkers = [];
-  routeData.stops.forEach((s, i) => {
-    const isTerminal = i === 0 || i === routeData.stops.length - 1;
+  stops.forEach((s, i) => {
+    const isTerminal = i === 0 || i === stops.length - 1;
     const m = L.circleMarker([s.lat, s.lon], {
       radius: isTerminal ? 9 : 6,
       fillColor: isTerminal ? '#f0c040' : '#ffffff',
-      color: '#1a73e8',
-      weight: 2,
-      fillOpacity: 1,
+      color: currentDir === 'ida' ? '#1a73e8' : '#9c27b0',
+      weight: 2, fillOpacity: 1,
     }).addTo(map);
     m.bindTooltip(`<strong>${i + 1}. ${s.name}</strong>`, { permanent: false, direction: 'top' });
     stopMarkers.push(m);
@@ -291,18 +403,20 @@ function drawRouteOnMap() {
 }
 
 function updateStopVisuals(currentIdx) {
+  const stops = currentDir === 'ida' ? routeData.stops : routeData.volta_stops;
+  const lineColor = currentDir === 'ida' ? '#1a73e8' : '#9c27b0';
   stopMarkers.forEach((m, i) => {
-    if (i < currentIdx)      m.setStyle({ fillColor: '#3fb950', color: '#2a9a40' });
+    if (i < currentIdx)        m.setStyle({ fillColor: '#3fb950', color: '#2a9a40' });
     else if (i === currentIdx) m.setStyle({ fillColor: '#f0c040', color: '#c09010', radius: 9 });
-    else                     m.setStyle({ fillColor: '#ffffff', color: '#1a73e8', radius: i === routeData.stops.length-1 ? 9 : 6 });
+    else                       m.setStyle({ fillColor: '#ffffff', color: lineColor, radius: i === stops.length-1 ? 9 : 6 });
   });
 }
 
 // ── Seletor de viagens ──
-function renderTripSelector() {
+function renderTripSelector(trips) {
   const el = document.getElementById('trip-selector');
   el.innerHTML = '';
-  routeData.trips.forEach(trip => {
+  trips.forEach(trip => {
     const btn = document.createElement('button');
     btn.className = 'trip-btn';
     btn.dataset.tripId = trip.id;
@@ -330,11 +444,11 @@ function selectTrip(trip) {
 }
 
 // ── Lista de paradas ──
-function renderStopList() {
+function renderStopList(stops) {
   const el = document.getElementById('stop-list');
   el.innerHTML = '';
-  routeData.stops.forEach((s, i) => {
-    const isLast = i === routeData.stops.length - 1;
+  stops.forEach((s, i) => {
+    const isLast = i === stops.length - 1;
     const div = document.createElement('div');
     div.className = 'stop-item';
     div.id = `stop-item-${i}`;
@@ -351,11 +465,12 @@ function renderStopList() {
 }
 
 function updateStopListHighlight(idx) {
-  routeData.stops.forEach((_, i) => {
+  const stops = currentDir === 'ida' ? routeData.stops : routeData.volta_stops;
+  stops.forEach((_, i) => {
     const el = document.getElementById(`stop-item-${i}`);
     if (!el) return;
     el.classList.remove('passed', 'current');
-    if (i < idx)      el.classList.add('passed');
+    if (i < idx)        el.classList.add('passed');
     else if (i === idx) { el.classList.add('current'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   });
 }
@@ -369,6 +484,11 @@ function statusLabel(s) {
 }
 
 function renderPosition(pos) {
+  // Ignora posições da direção oposta
+  const trips = currentDir === 'ida' ? routeData.trips : routeData.volta_trips;
+  const isCurrentDir = trips.some(t => t.id === pos.trip_id);
+  if (!isCurrentDir) return;
+
   positions[pos.trip_id] = pos;
 
   const badge = document.getElementById(`badge-${pos.trip_id}`);
@@ -378,7 +498,6 @@ function renderPosition(pos) {
     badge.className = `trip-badge ${cls}`;
   }
 
-  // Marcador do ônibus
   if (!busMarkers[pos.trip_id]) {
     busMarkers[pos.trip_id] = L.marker([pos.latitude, pos.longitude], { icon: makeBusIcon(), zIndexOffset: 1000 }).addTo(map);
   } else {
@@ -387,21 +506,18 @@ function renderPosition(pos) {
 
   if (!selectedTrip || selectedTrip.id !== pos.trip_id) return;
 
-  // ETA
   const etaMin = Math.ceil(pos.eta_seconds / 60);
   document.getElementById('eta-num').textContent =
     pos.status === 'arrived' ? '0' : pos.status === 'waiting' ? '--' : etaMin;
 
-  // Chegada prevista
   if (pos.status === 'running') {
-    const now = simulatedTime || new Date();
-    const arr = new Date(now.getTime() + pos.eta_seconds * 1000);
+    const arr = new Date(getNow().getTime() + pos.eta_seconds * 1000);
     document.getElementById('arrival-time').textContent = arr.toTimeString().slice(0, 5);
   } else {
     document.getElementById('arrival-time').textContent = selectedTrip.arrival_time;
   }
 
-  document.getElementById('next-stop-name').textContent = pos.next_stop_name || (pos.status === 'arrived' ? 'Anglo ✓' : '—');
+  document.getElementById('next-stop-name').textContent = pos.next_stop_name || (pos.status === 'arrived' ? '✓ Chegou' : '—');
   document.getElementById('status-text').textContent = statusLabel(pos.status)[0];
   document.getElementById('progress-fill').style.width = Math.round((pos.progress || 0) * 100) + '%';
 
@@ -422,7 +538,7 @@ function connectSSE() {
   sse.onerror = () => setTimeout(connectSSE, 5000);
 }
 
-// ── Simulação de horário (cálculo local, espelho do backend) ──
+// ── Cálculo local de posição (espelho do backend) ──
 function parseHHMM(hhmm, ref) {
   const [h, m] = hhmm.split(':').map(Number);
   const d = new Date(ref);
@@ -459,16 +575,13 @@ function computePositionClient(trip, stops, waypoints, now) {
     if (i === stops.length - 2) { segStart=i; segEnd=i+1; frac=1; }
   }
 
-  // Interpola sobre waypoints reais se disponíveis
   let lat, lon;
   if (waypoints && waypoints[segStart] && waypoints[segStart].length > 0) {
     const wp = waypoints[segStart];
     if (frac <= 0) { lat=wp[0].lat; lon=wp[0].lon; }
     else if (frac >= 1) { lat=wp[wp.length-1].lat; lon=wp[wp.length-1].lon; }
     else {
-      // Calcula distâncias entre waypoints
-      const dists = [];
-      let total = 0;
+      const dists = []; let total = 0;
       for (let i = 0; i < wp.length - 1; i++) {
         const d = Math.hypot(wp[i+1].lat-wp[i].lat, wp[i+1].lon-wp[i].lon);
         dists.push(d); total += d;
@@ -499,39 +612,65 @@ function computePositionClient(trip, stops, waypoints, now) {
   };
 }
 
+function runSimTick() {
+  if (!routeData || !currentDir) return;
+  const trips     = currentDir === 'ida' ? routeData.trips      : routeData.volta_trips;
+  const stops     = currentDir === 'ida' ? routeData.stops      : routeData.volta_stops;
+  const waypoints = currentDir === 'ida' ? routeData.waypoints  : routeData.volta_waypoints;
+  trips.forEach(trip => {
+    const pos = computePositionClient(trip, stops, waypoints, getNow());
+    renderPosition(pos);
+  });
+}
+
+// ── Botão Simular ──
 document.getElementById('btn-simulate').addEventListener('click', () => {
   const val = document.getElementById('time-input').value;
   if (!val) return;
+  const target = new Date();
   const [h, m] = val.split(':').map(Number);
-  simulatedTime = new Date();
-  simulatedTime.setHours(h, m, 0, 0);
+  target.setHours(h, m, 0, 0);
+  timeOffset = target - Date.now();
 
-  document.getElementById('override-hint').textContent = `Simulando ${val}`;
+  document.getElementById('override-hint').textContent = `Simulando a partir de ${val} — relógio em andamento`;
   document.getElementById('btn-simulate').style.display = 'none';
   document.getElementById('btn-realtime').style.display = 'inline-block';
 
   if (sse) { sse.close(); sse = null; }
-
-  if (routeData) {
-    routeData.trips.forEach(trip => {
-      const pos = computePositionClient(trip, routeData.stops, routeData.waypoints, simulatedTime);
-      renderPosition(pos);
-    });
-  }
+  runSimTick();
+  clearInterval(simInterval);
+  simInterval = setInterval(runSimTick, 5000);
 });
 
+// ── Botão Ao vivo ──
 document.getElementById('btn-realtime').addEventListener('click', () => {
-  simulatedTime = null;
+  timeOffset = 0;
+  clearInterval(simInterval); simInterval = null;
   document.getElementById('override-hint').textContent = 'Use o relógio real do sistema';
   document.getElementById('btn-simulate').style.display = 'inline-block';
   document.getElementById('btn-realtime').style.display = 'none';
   connectSSE();
 });
 
+// ── Trocar direção ──
+document.getElementById('btn-switch-dir').addEventListener('click', () => {
+  document.getElementById('direction-screen').style.display = 'flex';
+});
+
+// ── Tela de seleção de direção ──
+document.getElementById('card-ida').addEventListener('click', () => {
+  document.getElementById('direction-screen').style.display = 'none';
+  applyDirection('ida');
+});
+document.getElementById('card-volta').addEventListener('click', () => {
+  document.getElementById('direction-screen').style.display = 'none';
+  applyDirection('volta');
+});
+
 // ── Init ──
 (async () => {
   await loadRoutes();
-  connectSSE();
+  // A tela de seleção já está visível; a app principal aguarda o clique
 })();
 </script>
 </body>
